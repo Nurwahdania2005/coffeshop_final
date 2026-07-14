@@ -1,0 +1,124 @@
+// Skema database Borcelle Coffee Shop
+// Provider default: PostgreSQL (cocok untuk Vercel + Neon/Supabase/Vercel Postgres).
+// Untuk development lokal cepat, bisa diganti ke "sqlite" (lihat README).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Kategori menu (Kopi Susu, Espresso Based, Non-Kopi, Makanan Ringan, dst) ──
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  order     Int        @default(0)
+  menuItems MenuItem[]
+}
+
+// ── Item menu utama ──
+model MenuItem {
+  id            String         @id @default(cuid())
+  name          String
+  description   String         @default("")
+  basePrice     Int
+  image         String         @default("")
+  isAvailable   Boolean        @default(true)
+  stock         Int            @default(99)
+  isFeatured    Boolean        @default(false)
+  category      Category       @relation(fields: [categoryId], references: [id])
+  categoryId    String
+  variantGroups VariantGroup[]
+  orderItems    OrderItem[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+// ── Grup varian per menu, contoh: "Ukuran", "Level Gula", "Suhu", "Jenis Susu" ──
+model VariantGroup {
+  id         String          @id @default(cuid())
+  menuItem   MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId String
+  name       String
+  required   Boolean         @default(true)
+  order      Int             @default(0)
+  options    VariantOption[]
+}
+
+// ── Opsi di dalam grup varian, contoh: "Regular" (+0), "Large" (+5000) ──
+model VariantOption {
+  id             String       @id @default(cuid())
+  group          VariantGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  groupId        String
+  name           String
+  priceDelta     Int          @default(0)
+  isDefault      Boolean      @default(false)
+  order          Int          @default(0)
+}
+
+// ── Add-ons global (Extra Shot, Boba, Whipped Cream, dll) yang berlaku ke semua menu ──
+model AddOn {
+  id          String   @id @default(cuid())
+  name        String
+  price       Int
+  isAvailable Boolean  @default(true)
+  order       Int      @default(0)
+}
+
+// ── Pesanan ──
+model Order {
+  id            String      @id @default(cuid())
+  orderCode     String      @unique
+  customerName  String
+  phone         String      @default("")
+  pickupMethod  String      @default("ambil") // ambil | diantar
+  address       String      @default("")
+  paymentMethod String      @default("cod")   // cod | transfer | qris
+  notes         String      @default("")
+  subtotal      Int
+  tax           Int
+  total         Int
+  status        String      @default("diproses") // diproses | siap | selesai | batal
+  items         OrderItem[]
+  createdAt     DateTime    @default(now())
+}
+
+// ── Snapshot item pesanan (menyimpan nama & harga saat order dibuat, tahan perubahan menu di kemudian hari) ──
+model OrderItem {
+  id             String   @id @default(cuid())
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId        String
+  menuItem       MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  menuItemId     String?
+  menuName       String
+  qty            Int      @default(1)
+  selectedVariants Json   @default("[]") // [{group:"Ukuran", option:"Large", priceDelta:5000}]
+  selectedAddOns   Json   @default("[]") // [{name:"Extra Shot", price:6000}]
+  note           String   @default("")
+  itemSubtotal   Int
+}
+
+// ── Admin / kasir ──
+model Admin {
+  id           String @id @default(cuid())
+  username     String @unique
+  passwordHash String
+  role         String @default("kasir") // owner | kasir
+}
+
+// ── Pengaturan toko ──
+model StoreSettings {
+  id             String  @id @default("main")
+  storeName      String  @default("Borcelle Coffee Shop")
+  openTime       String  @default("07:00")
+  closeTime      String  @default("22:00")
+  isOpenOverride Boolean @default(true)
+  whatsapp       String  @default("6287715811122")
+  address        String  @default("Jl. Malioboro No. 1, Yogyakarta")
+  mapsLink       String  @default("https://maps.google.com/?q=-7.792,110.365")
+  taxPercent     Int     @default(10)
+}
